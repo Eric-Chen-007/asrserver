@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
-from .protocol import MAX_CONTEXT_CHARACTERS, MODEL_ID
+from .protocol import MAX_CONTEXT_CHARACTERS, MODEL_ID, normalize_language
 
 OPENAI_SAMPLE_RATE = 24000
 MAX_APPEND_BYTES = OPENAI_SAMPLE_RATE * 2 * 10
@@ -52,9 +52,19 @@ class Transcription(StrictConfig):
             )
         return self
 
+    def forced_language(self) -> str | None:
+        """Map zh/en (and aliases) to R2T2 force language; other codes stay soft hints."""
+        try:
+            return normalize_language(self.language)
+        except ValueError:
+            return None
+
     def context(self) -> str:
+        forced = self.forced_language()
         languages = self.languages or (
-            [self.language] if self.language and self.language != "auto" else []
+            [self.language]
+            if self.language and self.language != "auto" and forced is None
+            else []
         )
         parts = [
             "Languages: " + ", ".join(languages) if languages else "",

@@ -464,9 +464,28 @@ class RealtimeConfigTest(unittest.TestCase):
         )
         self.assertEqual(
             updated.audio.input.transcription.context(),
-            "Languages: en\nMeeting\nAda, 中文",
+            "Meeting\nAda, 中文",
+        )
+        self.assertEqual(
+            updated.audio.input.transcription.forced_language(), "English"
         )
         self.assertEqual(config.audio.input.transcription.prompt, "Names")
+        soft = TranscriptionSessionConfig().update(
+            {
+                "audio": {
+                    "input": {
+                        "transcription": {
+                            "prompt": "Topic",
+                            "language": "ja",
+                        }
+                    }
+                }
+            }
+        )
+        self.assertIsNone(soft.audio.input.transcription.forced_language())
+        self.assertEqual(
+            soft.audio.input.transcription.context(), "Languages: ja\nTopic"
+        )
 
     def test_resampler_bypass_and_empty_flush(self):
         pcm = np.arange(17, dtype="<i2").tobytes()

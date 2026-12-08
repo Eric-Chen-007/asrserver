@@ -10,7 +10,8 @@
   p, #status { color: #5e706b; line-height: 1.6; }
   main { background: white; padding: 28px; border: 1px solid #dce5df; border-radius: 18px; }
   label { display: block; font-size: 14px; margin-bottom: 8px; }
-  input { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #cbd8cf; border-radius: 8px; }
+  input, select { box-sizing: border-box; width: 100%; padding: 12px; border: 1px solid #cbd8cf; border-radius: 8px; background: white; font: inherit; color: inherit; }
+  .field { margin-bottom: 16px; }
   .buttons { display: flex; gap: 10px; margin: 22px 0 16px; }
   button { border: 0; background: #19644c; color: white; border-radius: 9px; padding: 12px 22px; font: inherit; cursor: pointer; }
   button.secondary { background: #e9f0ec; color: #294b3e; } button:disabled { opacity: .4; cursor: default; }
@@ -18,9 +19,20 @@
   #text:empty::before { content: '转写文字会出现在这里…'; color: #a1afa7; }
   #status { font-size: 14px; } footer { margin-top: 18px; font-size: 13px; color: #74847b; }
 </style>
-<header><h1>实时转写</h1><p>开启麦克风，即时呈现文字。中英文自动识别，无需切换语言。</p></header>
+<header><h1>实时转写</h1><p>开启麦克风，即时呈现文字。可选择中文、英文，或保持自动识别。</p></header>
 <main>
-  <label for="key">API Key（服务开启鉴权时填写）</label><input id="key" type="password" autocomplete="off" placeholder="可选">
+  <div class="field">
+    <label for="key">API Key（服务开启鉴权时填写）</label>
+    <input id="key" type="password" autocomplete="off" placeholder="可选">
+  </div>
+  <div class="field">
+    <label for="language">识别语种</label>
+    <select id="language">
+      <option value="auto" selected>自动</option>
+      <option value="Chinese">中文</option>
+      <option value="English">英文</option>
+    </select>
+  </div>
   <div class="buttons"><button id="start">开始录音</button><button id="stop" class="secondary" disabled>结束录音</button><button id="copy" class="secondary">复制文字</button></div>
   <div id="status" role="status">准备就绪</div><hr style="border:0;border-top:1px solid #edf1ee;margin:20px 0">
   <div id="text" aria-live="polite"></div>
@@ -28,6 +40,7 @@
 <footer>R2T2 · 每个连接独立转写 · 停止录音后会补齐末尾文字</footer>
 <script type="module">
 const $ = id => document.getElementById(id);
+const languageLabel = {auto: '自动识别中英文', Chinese: '强制中文', English: '强制英文'};
 let ws, stream, context, node, timer, stopping = false;
 async function cleanup(reset = true) {
   if (reset) clearTimeout(timer);
@@ -35,11 +48,20 @@ async function cleanup(reset = true) {
   node?.disconnect();
   if (context && context.state !== 'closed') await context.close();
   stream = context = node = null;
-  if (reset) { $('start').disabled = false; $('stop').disabled = true; $('key').disabled = false; }
+  if (reset) {
+    $('start').disabled = false;
+    $('stop').disabled = true;
+    $('key').disabled = false;
+    $('language').disabled = false;
+  }
 }
 function fail(message) { $('status').textContent = message; ws?.close(); cleanup(); }
 $('start').onclick = async () => {
-  $('start').disabled = true; $('key').disabled = true; $('text').textContent = ''; stopping = false;
+  $('start').disabled = true;
+  $('key').disabled = true;
+  $('language').disabled = true;
+  $('text').textContent = '';
+  stopping = false;
   try {
     if (!navigator.mediaDevices?.getUserMedia) throw Error('请通过 HTTPS 反向代理或 localhost 打开页面以使用麦克风。');
     $('status').textContent = '正在连接…';
@@ -50,9 +72,14 @@ $('start').onclick = async () => {
     const url = new URL('./v1/stream', location.href);
     url.protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
     if ($('key').value.trim()) url.searchParams.set('token', $('key').value.trim());
+    const language = $('language').value;
     ws = new WebSocket(url);
     timer = setTimeout(() => fail('连接超时，请重试。'), 15000);
-    ws.onopen = () => ws.send('{}');
+    ws.onopen = () => {
+      const config = {};
+      if (language !== 'auto') config.language = language;
+      ws.send(JSON.stringify(config));
+    };
     ws.onerror = () => fail('连接失败，请检查服务和 API Key。');
     ws.onclose = () => { if ($('stop').disabled === false) $('status').textContent = '连接已关闭'; cleanup(); };
     ws.onmessage = async ({data}) => {
@@ -71,7 +98,8 @@ $('start').onclick = async () => {
         context.createMediaStreamSource(stream).connect(node);
         node.connect(context.destination);
         $('stop').disabled = false;
-        $('status').textContent = '正在聆听 · 自动识别中英文' + (event.auto_stop_silence_ms ? ` · 停顿 ${event.auto_stop_silence_ms / 1000} 秒自动结束` : '');
+        const mode = languageLabel[event.language] || languageLabel[language] || languageLabel.auto;
+        $('status').textContent = '正在聆听 · ' + mode + (event.auto_stop_silence_ms ? ` · 停顿 ${event.auto_stop_silence_ms / 1000} 秒自动结束` : '');
       } else if (event.auto_stop) {
         stopping = true; $('stop').disabled = true; $('status').textContent = '检测到停顿，正在补齐末尾文字…';
         if (node) node.port.onmessage = null;

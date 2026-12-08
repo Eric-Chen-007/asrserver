@@ -4,13 +4,13 @@
 
 ## WebSocket 协议
 
-连接 `ws://host:17003/v1/stream`。启用鉴权时使用 `Authorization: Bearer <API_KEY>`，浏览器可使用 `?token=...`。首条消息发送 `{}`，或带热词上下文：
+连接 `ws://host:17003/v1/stream`。启用鉴权时使用 `Authorization: Bearer <API_KEY>`，浏览器可使用 `?token=...`。首条消息发送 `{}`，或带热词上下文和语种：
 
 ```json
-{"context":"网易有道，Qwen，R2T2"}
+{"context":"网易有道，Qwen，R2T2","language":"Chinese"}
 ```
 
-收到 `ready:true` 后发送 **16 kHz、单声道、int16 little-endian PCM** 二进制帧。建议每帧 160 ms（5120 字节），单帧最多 1 秒。结束时发送文本 `end`，继续接收至 `done:true`。不接受语言或采样参数，模型自动识别语言。
+`language` 可选：`auto` / 省略（自动识别）、`Chinese` / `zh`（强制中文）、`English` / `en`（强制英文）。`ready` 会回传实际生效的 `language`。收到 `ready:true` 后发送 **16 kHz、单声道、int16 little-endian PCM** 二进制帧。建议每帧 160 ms（5120 字节），单帧最多 1 秒。结束时发送文本 `end`，继续接收至 `done:true`。
 
 ```json
 {"delta":"Hello","audio_ms":960,"inference_ms":45.2,"done":false,"utterance":0,"utterance_end":false}

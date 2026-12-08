@@ -33,7 +33,7 @@ class FakeModel:
         pass
 
     def new_session(self, config):
-        return Session(config.context)
+        return Session(config.context, language=config.language)
 
     async def push(self, session, audio, *, final=False):
         self.calls.append((session.id, len(audio), final))
@@ -54,8 +54,15 @@ class ProtocolTest(unittest.TestCase):
         for data in (b"", b"a", b"\0" * 32002):
             with self.assertRaises(StreamError):
                 validate_pcm(data)
+        self.assertEqual(
+            StreamConfig.model_validate({"language": "Chinese"}).language, "Chinese"
+        )
+        self.assertEqual(StreamConfig.model_validate({"language": "zh"}).language, "Chinese")
+        self.assertEqual(StreamConfig.model_validate({"language": "en"}).language, "English")
+        self.assertIsNone(StreamConfig.model_validate({"language": "auto"}).language)
+        self.assertIsNone(StreamConfig.model_validate({}).language)
         for config in (
-            {"language": "Chinese"},
+            {"language": "Japanese"},
             {"temperature": 1},
             {"context": "x" * 2049},
         ):
@@ -127,6 +134,14 @@ class ProtocolTest(unittest.TestCase):
                 self.assertEqual(ws.receive_json()["code"], "invalid_audio")
             with client.websocket_connect("/v1/stream") as ws:
                 ws.send_json({"language": "en"})
+                ready = ws.receive_json()
+                self.assertTrue(ready["ready"])
+                self.assertEqual(ready["language"], "English")
+                self.assertEqual(ready["languages"], ["auto", "Chinese", "English"])
+                ws.send_text("end")
+                ws.receive_json()
+            with client.websocket_connect("/v1/stream") as ws:
+                ws.send_json({"language": "Japanese"})
                 self.assertEqual(ws.receive_json()["code"], "invalid_config")
         with patch.dict(os.environ, {"R2T2_INTERNAL_TOKEN": "private"}):
             app = create_app(lambda _: model)
@@ -276,3 +291,35 @@ class AsyncTest(unittest.IsolatedAsyncioTestCase):
             await model.push(state, np.zeros(n, dtype=np.float32))
         self.assertEqual(state.text, "之前hello")
         self.assertIn("language None<asr_text>之前", prompts[-1])
+
+    async def test_forced_chinese_header_survives_pause_reset(self):
+        model = Model.__new__(Model)
+        model.tokenizer = SimpleNamespace(
+            encode=lambda s, **_: list(s), decode=lambda ids: "".join(ids)
+        )
+        model.sampling = {n: n for n in range(4, 129)}
+        prompts = []
+
+        async def generate(prompt, *args, **kwargs):
+            prompts.append(prompt["prompt"])
+            yield SimpleNamespace(
+                outputs=[SimpleNamespace(text="你好。", finish_reason="stop")]
+            )
+
+        model.engine = SimpleNamespace(generate=generate, abort=AsyncMock())
+        state = Session("prompt", language="Chinese")
+        self.assertEqual(state.header, "language Chinese<asr_text>")
+        self.assertEqual(state.budget, state.base_budget)
+        delta = await model.push(
+            state, np.zeros(5120, dtype=np.float32), final=True
+        )
+        self.assertEqual(prompts[0], "promptlanguage Chinese<asr_text>")
+        self.assertEqual(delta, "你好。")
+        self.assertEqual(state.text, "你好。")
+        self.assertEqual(state.header, "language Chinese<asr_text>")
+        state.reset_window()
+        self.assertEqual(state.header, "language Chinese<asr_text>")
+        self.assertEqual(state.budget, state.base_budget)
+        self.assertEqual(state.utterance, 1)
+        await model.push(state, np.zeros(5120, dtype=np.float32), final=True)
+        self.assertEqual(prompts[-1], "promptlanguage Chinese<asr_text>")

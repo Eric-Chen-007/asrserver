@@ -48,7 +48,9 @@ async def handle_stream(websocket: WebSocket):
             if config.auto_stop_silence_ms
             else None
         )
-        async with open_stream(StreamConfig(context=config.context)) as (
+        async with open_stream(
+            StreamConfig(context=config.context, language=config.language)
+        ) as (
             upstream,
             ready,
         ):

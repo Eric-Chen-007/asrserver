@@ -3,7 +3,7 @@
 import asyncio
 from collections import deque
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from app.core.config import OFFLINE_MAX_SECONDS, settings
 
@@ -23,11 +23,46 @@ OFFLINE_MAX_BYTES = OFFLINE_MAX_SAMPLES * 4
 # from a small queue, so concurrency there only overflows it.
 OFFLINE_CONCURRENCY = 1 if settings.DEVICE == "cpu" else 8
 PROTOCOL_VERSION = 1
+FORCED_LANGUAGES = ("Chinese", "English")
+_LANGUAGE_ALIASES = {
+    "chinese": "Chinese",
+    "zh": "Chinese",
+    "zh-cn": "Chinese",
+    "zh-hans": "Chinese",
+    "cmn": "Chinese",
+    "中文": "Chinese",
+    "english": "English",
+    "en": "English",
+    "en-us": "English",
+    "en-gb": "English",
+    "英文": "English",
+}
+
+
+def normalize_language(value: str | None) -> str | None:
+    """None means automatic language detection."""
+    if value is None:
+        return None
+    trimmed = value.strip()
+    if not trimmed or trimmed.lower() in {"auto", "none"}:
+        return None
+    language = _LANGUAGE_ALIASES.get(trimmed.lower())
+    if language is None:
+        raise ValueError(
+            f"Supported languages: auto, {', '.join(FORCED_LANGUAGES)}"
+        )
+    return language
 
 
 class StreamConfig(BaseModel):
     model_config = ConfigDict(extra="forbid", allow_inf_nan=False)
     context: str = Field(default="", max_length=MAX_CONTEXT_CHARACTERS)
+    language: str | None = Field(default=None, max_length=16)
+
+    @field_validator("language")
+    @classmethod
+    def _language(cls, value: str | None) -> str | None:
+        return normalize_language(value)
 
 
 class StreamError(Exception):

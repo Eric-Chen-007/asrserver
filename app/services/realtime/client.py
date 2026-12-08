@@ -140,7 +140,8 @@ async def open_stream(config):
             max_queue=8,
         )
         try:
-            await connection.send(config.model_dump_json())
+            # Omit null language so older backends with extra=forbid stay compatible.
+            await connection.send(config.model_dump_json(exclude_none=True))
         except ConnectionClosed:
             # Admission can reject before our config write; recv still drains
             # the buffered error frame before surfacing the close handshake.

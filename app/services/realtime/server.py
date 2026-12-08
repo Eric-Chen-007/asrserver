@@ -17,6 +17,7 @@ from app.core.config import OFFLINE_MAX_SECONDS, settings
 from .engine import Model
 from .protocol import (
     CHUNK_SAMPLES,
+    FORCED_LANGUAGES,
     MAX_CONTEXT_CHARACTERS,
     MAX_SECONDS,
     MODEL_ID,
@@ -110,6 +111,7 @@ def create_app(model_factory=Model, *, max_sessions=None):
             "max_sessions": capacity,
             "active_sessions": app.state.active,
             "language": "auto",
+            "languages": ["auto", *FORCED_LANGUAGES],
             "word_timestamps": False,
             "speaker_diarization": False,
             "offline_transcription": True,
@@ -204,7 +206,14 @@ def create_app(model_factory=Model, *, max_sessions=None):
             )
             session = model.new_session(config)
             await asyncio.wait_for(
-                ws.send_json(dict(capabilities(), session_id=session.id)), 5
+                ws.send_json(
+                    dict(
+                        capabilities(),
+                        session_id=session.id,
+                        language=session.language or "auto",
+                    )
+                ),
+                5,
             )
 
             async def receive():

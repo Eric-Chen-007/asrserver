@@ -148,6 +148,15 @@ class GatewayAutoStopTest(unittest.TestCase):
         self.assertEqual(upstream.sent.count("end"), 1)
         self.assertEqual(sum(len(d) for d in upstream.sent if d != "end"), 2 * 4160 * 16)
 
+    def test_language_is_forwarded_to_upstream(self):
+        with self.client.websocket_connect("/v1/stream") as ws:
+            ws.send_json({"language": "zh", "auto_stop_silence_ms": 0})
+            self.assertTrue(ws.receive_json()["ready"])
+            ws.send_text("end")
+            self.assertTrue(ws.receive_json()["done"])
+        config, _ = self.opened[-1]
+        self.assertEqual(config, StreamConfig(language="Chinese"))
+
     def test_server_default_and_disabled_sessions_wait_for_end(self):
         with patch("app.services.realtime.gateway.settings.REALTIME_AUTO_STOP_MS", 3000):
             with self.client.websocket_connect("/v1/stream") as ws:

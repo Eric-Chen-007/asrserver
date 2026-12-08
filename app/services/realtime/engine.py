@@ -34,7 +34,12 @@ TAG = "<asr_text>"
 class Session:
     """Only this connection's task may mutate this state."""
 
-    def __init__(self, prompt: str, chunk_samples: int = CHUNK_SAMPLES) -> None:
+    def __init__(
+        self,
+        prompt: str,
+        chunk_samples: int = CHUNK_SAMPLES,
+        language: str | None = None,
+    ) -> None:
         self.chunk_samples = chunk_samples
         self.base_budget = max(4, math.ceil(4 * chunk_samples / CHUNK_SAMPLES))
         self.max_budget = max(16, 4 * self.base_budget)
@@ -42,15 +47,18 @@ class Session:
         self.next_decode = 2 * chunk_samples
         self.id = uuid.uuid4().hex
         self.prompt = prompt
+        self.language = language
+        self.forced_header = f"language {language}{TAG}" if language else ""
         self.audio = np.empty(WINDOW_SAMPLES + 2 * chunk_samples, dtype=np.float32)
         self.size = 0
         self.offset = 0
         self.samples = 0
         self.parts = deque()  # (absolute audio end, committed text delta)
         self.text = ""
-        self.header = ""
+        self.header = self.forced_header
         self.request_id = None
-        self.budget = self.max_budget  # Include room for the language header.
+        # Forced language already occupies the header; keep room only for auto.
+        self.budget = self.base_budget if language else self.max_budget
         self.steps = 0
         self.quiet_samples = 0
         self.has_speech = False
@@ -66,8 +74,8 @@ class Session:
         self.size = 0
         self.offset = self.samples
         self.parts.clear()
-        self.header = ""
-        self.budget = self.max_budget
+        self.header = self.forced_header
+        self.budget = self.base_budget if self.language else self.max_budget
         self.quiet_samples = 0
         self.has_speech = False
         self.next_decode = self.samples + 2 * self.chunk_samples
@@ -181,8 +189,10 @@ class Model:
         )
 
     def new_session(self, config: StreamConfig) -> Session:
-        # No forced language. The model detects Chinese, English, or mixed speech.
-        return Session(self._prompt(config.context), self.chunk_samples)
+        # language=None keeps auto detection; Chinese/English force the header.
+        return Session(
+            self._prompt(config.context), self.chunk_samples, config.language
+        )
 
     async def transcribe(self, audio: np.ndarray, context: str) -> str:
         """Commit a full segment, then resolve its pending tail with end lookahead."""

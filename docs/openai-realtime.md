@@ -30,7 +30,7 @@ WebSocket 地址为 `ws://host:17003/v1/realtime?intent=transcription`，HTTPS �
 
 作为本服务扩展，嵌套 `format.rate` 也允许 `16000`，这时直接传入内核。其他采样率或编码返回错误。兼容客户端传来的转写模型名称，但模型不会切换；会话确认始终返回实际使用的 `confucius4-r2t2`。
 
-`prompt`、`keywords` 和可选 `language` / `languages` 合并为 R2T2 上下文，最多 2048 个字符。语言字段是识别提示，不能同时指定 `language` 和 `languages`；热词属于识别引导，没有强制替换或权重参数。配置可部分更新：提示更新在下一轮音频生效；改变采样率需要先 `commit` 或 `clear`。
+`prompt`、`keywords` 和可选 `language` / `languages` 合并为 R2T2 上下文，最多 2048 个字符。`language` 为 `zh` / `en`（及别名）时会强制识别语种；其他语言代码或 `languages` 列表仍作为软提示写入上下文。不能同时指定 `language` 和 `languages`；热词属于识别引导，没有强制替换或权重参数。配置可部分更新：提示与语种更新在下一轮音频生效；改变采样率需要先 `commit` 或 `clear`。
 
 ## 事件与多轮转写
 

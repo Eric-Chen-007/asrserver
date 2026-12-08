@@ -75,9 +75,11 @@ class _Turn:
         self.reader = None
 
     async def start(self) -> None:
+        transcription = self.session.config.audio.input.transcription
         context = open_stream(
             StreamConfig(
-                context=self.session.config.audio.input.transcription.context()
+                context=transcription.context(),
+                language=transcription.forced_language(),
             )
         )
         self.upstream, ready = await context.__aenter__()
